@@ -2,8 +2,7 @@ import { exigirVendas } from '@/lib/vendas/server'
 import { brl } from '@/lib/vendas/config'
 import { calcLocacao } from '@/lib/vendas/locacao'
 import { PrintButton } from '@/components/PrintButton'
-import type { ItemSalvo, PropostaEntrada } from '../propostas-actions'
-import type { ExtrasLoc } from '@/lib/vendas/locacao'
+import type { ItemSalvo } from '../propostas-actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -83,7 +82,7 @@ export default async function RelatorioMensalPage({
     .select('id, pedido_id, valor, forma, data_recebimento, cv_pedidos(codigo, cliente_nome)')
     .gte('data_recebimento', iniRec).lte('data_recebimento', fimRec)
     .order('data_recebimento')
-  const pags: PagRow[] = ((pagsRaw ?? []) as {
+  const pags: PagRow[] = ((pagsRaw ?? []) as unknown as {
     id: string; pedido_id: string; valor: number; forma: string; data_recebimento: string
     cv_pedidos: { codigo: string; cliente_nome: string } | null
   }[]).map(p => ({
