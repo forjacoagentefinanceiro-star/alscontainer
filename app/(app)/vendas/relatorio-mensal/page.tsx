@@ -22,9 +22,10 @@ type PedidoRow = {
   total: number; total_pago: number; status: string; criado_em: string
   containers: { numero: string; tamanho: string }[]
 }
-type LancLocacao = {
-  id: string; container_id: string; valor: number; data: string; descricao: string | null
-  container_numero: string; container_tamanho: string
+type LocacaoAtiva = {
+  id: string; numero: string; tamanho: string; locatario: string | null
+  locacao_inicio: string; locacao_fim: string | null
+  valor_locacao_mensal: number; receita_mes: number
 }
 type PagRow = {
   id: string; pedido_id: string; valor: number; forma: string; data_recebimento: string
@@ -60,35 +61,40 @@ export default async function RelatorioMensalPage({
     .order('criado_em')
   const pedidos = (pedsRaw ?? []) as PedidoRow[]
 
-  // ── 2. Lançamentos de locação do mês (financeiro) ──
-  const { data: lancsRaw } = await supabase
-    .from('container_lancamentos')
-    .select('id, container_id, valor, data, descricao')
-    .eq('tipo', 'receita')
-    .eq('categoria', 'Locação')
-    .gte('data', iniRec).lte('data', fimRec)
-    .order('data')
-  const lancsBase = (lancsRaw ?? []) as { id: string; container_id: string; valor: number; data: string; descricao: string | null }[]
+  // ── 2. Containers com locação ativa/ocorrida no mês ──
+  // Um container contribui ao mês se locacao_inicio <= fim_do_mes E (locacao_fim >= ini_do_mes OU locacao_fim IS NULL)
+  const { data: contsRaw } = await supabase
+    .from('containers')
+    .select('id, numero, tamanho, locatario, locacao_inicio, locacao_fim, valor_locacao_mensal')
+    .not('locacao_inicio', 'is', null)
+    .not('valor_locacao_mensal', 'is', null)
+    .lte('locacao_inicio', fimRec)   // início antes do fim do mês
+    .order('numero')
+  const contsLocacao = ((contsRaw ?? []) as {
+    id: string; numero: string; tamanho: string; locatario: string | null
+    locacao_inicio: string; locacao_fim: string | null; valor_locacao_mensal: number
+  }[]).filter(c => {
+    // descarta se terminou antes do início do mês
+    if (c.locacao_fim && c.locacao_fim < iniRec) return false
+    return true
+  })
 
-  // Busca info dos containers separadamente para evitar falha no join
-  const contIds = [...new Set(lancsBase.map(l => l.container_id))]
-  const contMap: Record<string, { numero: string; tamanho: string }> = {}
-  if (contIds.length > 0) {
-    const { data: contsRaw } = await supabase
-      .from('containers')
-      .select('id, numero, tamanho')
-      .in('id', contIds)
-    for (const c of (contsRaw ?? []) as { id: string; numero: string; tamanho: string }[]) {
-      contMap[c.id] = { numero: c.numero, tamanho: c.tamanho }
+  // Calcula receita proporcional ao mês
+  const diasNoMes = new Date(ano, m, 0).getDate()
+  const lancsLocacao: LocacaoAtiva[] = contsLocacao.map(c => {
+    const ini = c.locacao_inicio > iniRec ? c.locacao_inicio : iniRec
+    const fim = c.locacao_fim && c.locacao_fim < fimRec ? c.locacao_fim : fimRec
+    const dias = Math.max(1, Math.floor(
+      (new Date(fim + 'T00:00:00').getTime() - new Date(ini + 'T00:00:00').getTime()) / 86400000
+    ) + 1)
+    const diario = c.valor_locacao_mensal / diasNoMes
+    return {
+      id: c.id, numero: c.numero, tamanho: c.tamanho, locatario: c.locatario,
+      locacao_inicio: c.locacao_inicio, locacao_fim: c.locacao_fim,
+      valor_locacao_mensal: c.valor_locacao_mensal,
+      receita_mes: Math.round(diario * dias * 100) / 100,
     }
-  }
-
-  const lancsLocacao: LancLocacao[] = lancsBase.map(l => ({
-    id: l.id, container_id: l.container_id, valor: l.valor,
-    data: l.data, descricao: l.descricao,
-    container_numero: contMap[l.container_id]?.numero ?? '—',
-    container_tamanho: contMap[l.container_id]?.tamanho ?? '',
-  }))
+  })
 
   // ── 3. Pagamentos recebidos no mês ──
   const { data: pagsRaw } = await supabase
@@ -108,7 +114,7 @@ export default async function RelatorioMensalPage({
 
   // Totais
   const totalVendas   = pedidos.reduce((s, p) => s + p.total, 0)
-  const totalLocacoes = lancsLocacao.reduce((s, l) => s + l.valor, 0)
+  const totalLocacoes = lancsLocacao.reduce((s, l) => s + l.receita_mes, 0)
   const totalFaturado = totalVendas + totalLocacoes
   const totalRecebido = pags.reduce((s, p) => s + p.valor, 0)
 
@@ -175,7 +181,7 @@ export default async function RelatorioMensalPage({
         <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[
             { label: 'Vendas efetivadas', valor: brl(totalVendas),   sub: `${pedidos.length} pedido(s)`, cor: '#1B4F8A' },
-            { label: 'Receita de locação', valor: brl(totalLocacoes), sub: `${lancsLocacao.length} lançamento(s)`, cor: '#d97706' },
+            { label: 'Receita de locação', valor: brl(totalLocacoes), sub: `${lancsLocacao.length} container(s) locado(s)`, cor: '#d97706' },
             { label: 'Total faturado', valor: brl(totalFaturado), sub: 'vendas + locações', cor: '#0d1b2e' },
             { label: 'Recebido no mês', valor: brl(totalRecebido), sub: `${pags.length} pagamento(s)`, cor: '#16a34a' },
           ].map(k => (
@@ -261,40 +267,44 @@ export default async function RelatorioMensalPage({
           <div className="mb-3 flex items-center gap-2">
             <h2 className="text-base font-bold text-slate-800">Receitas de locação</h2>
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
-              {lancsLocacao.length} lançamento(s) · {brl(totalLocacoes)}
+              {lancsLocacao.length} container(s) · {brl(totalLocacoes)}
             </span>
-            <span className="text-xs text-slate-400">— lançamentos no financeiro</span>
+            <span className="text-xs text-slate-400">— proporcional ao mês</span>
           </div>
 
           {lancsLocacao.length === 0 ? (
-            <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-400">Nenhuma receita de locação lançada neste mês.</p>
+            <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-400">Nenhum container locado neste mês.</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead>
                   <tr>
                     <th className={TH}>Container</th>
-                    <th className={TH}>Data</th>
-                    <th className={TH}>Descrição</th>
-                    <th className={`${TH} text-right`}>Valor</th>
+                    <th className={TH}>Locatário</th>
+                    <th className={TH}>Período</th>
+                    <th className={`${TH} text-right`}>Mensal</th>
+                    <th className={`${TH} text-right`}>Receita no mês</th>
                   </tr>
                 </thead>
                 <tbody>
                   {lancsLocacao.map(l => (
                     <tr key={l.id} className="hover:bg-slate-50">
                       <td className={`${TD} font-mono font-semibold text-slate-700`}>
-                        {l.container_numero}
-                        {l.container_tamanho && <span className="ml-1 text-slate-400">{l.container_tamanho}</span>}
+                        {l.numero}
+                        {l.tamanho && <span className="ml-1 text-slate-400">{l.tamanho}</span>}
                       </td>
-                      <td className={TD}>{fmtData(l.data)}</td>
-                      <td className={TD}>{l.descricao || '—'}</td>
-                      <td className={TDr}>{brl(l.valor)}</td>
+                      <td className={TD}>{l.locatario || '—'}</td>
+                      <td className={TD}>
+                        {fmtData(l.locacao_inicio)} → {l.locacao_fim ? fmtData(l.locacao_fim) : 'em aberto'}
+                      </td>
+                      <td className={TDr}>{brl(l.valor_locacao_mensal)}</td>
+                      <td className={TDr}><span className="font-semibold text-amber-700">{brl(l.receita_mes)}</span></td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50">
-                    <td colSpan={3} className="px-3 py-2 text-xs font-bold text-slate-600">Total locações</td>
+                    <td colSpan={4} className="px-3 py-2 text-xs font-bold text-slate-600">Total receita de locação no mês</td>
                     <td className="px-3 py-2 text-right text-sm font-bold tabular-nums" style={{ color: '#d97706' }}>{brl(totalLocacoes)}</td>
                   </tr>
                 </tfoot>
@@ -368,7 +378,7 @@ export default async function RelatorioMensalPage({
               <span className="font-semibold tabular-nums">{brl(totalVendas)}</span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-600">Receita de locação ({lancsLocacao.length} lançamento(s))</span>
+              <span className="text-slate-600">Receita de locação ({lancsLocacao.length} container(s))</span>
               <span className="font-semibold tabular-nums">{brl(totalLocacoes)}</span>
             </div>
             <div className="flex justify-between border-b border-slate-200 pb-3 pt-1">
