@@ -11,6 +11,7 @@ const fmtData = (d: string | null) =>
 const FORMAS: Record<string, string> = {
   pix: 'Pix', transferencia: 'Transferência', dinheiro: 'Dinheiro',
   cartao: 'Cartão', cheque: 'Cheque', outro: 'Outro',
+  locacao_als: 'Loc. ALS (interno)',
 }
 const STATUS_D: Record<string, string> = {
   aguardando_pagamento: 'Aguardando pgto', parcialmente_pago: 'Parcialmente pago',
@@ -117,11 +118,18 @@ export default async function RelatorioMensalPage({
   const totalVendas   = pedidos.reduce((s, p) => s + p.total, 0)
   const totalLocacoes = lancsLocacao.reduce((s, l) => s + l.receita_mes, 0)
   const totalFaturado = totalVendas + totalLocacoes
-  const totalRecebido = pags.reduce((s, p) => s + p.valor, 0)
+  // Locações ALS são automaticamente recebidas (uso interno)
+  const isALS = (loc: LocacaoAtiva) => (loc.locatario ?? '').toUpperCase().includes('ALS')
+  const locacoesALS    = lancsLocacao.filter(isALS)
+  const locacoesExternas = lancsLocacao.filter(l => !isALS(l))
+  const totalLocALS    = locacoesALS.reduce((s, l) => s + l.receita_mes, 0)
+  const totalPagsExt   = pags.reduce((s, p) => s + p.valor, 0)
+  const totalRecebido  = totalPagsExt + totalLocALS
 
   // Recebimentos por forma
   const porForma: Record<string, number> = {}
   for (const p of pags) porForma[p.forma] = (porForma[p.forma] ?? 0) + p.valor
+  if (totalLocALS > 0) porForma['locacao_als'] = (porForma['locacao_als'] ?? 0) + totalLocALS
 
   const geradoEm = new Date().toLocaleString('pt-BR', {
     timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit',
@@ -285,28 +293,41 @@ export default async function RelatorioMensalPage({
                     <th className={TH}>Período</th>
                     <th className={`${TH} text-right`}>Mensal</th>
                     <th className={`${TH} text-right`}>Receita no mês</th>
+                    <th className={TH}>Recebido</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {lancsLocacao.map(l => (
-                    <tr key={l.id} className="hover:bg-slate-50">
-                      <td className={`${TD} font-mono font-semibold text-slate-700`}>
-                        {l.numero}
-                        {l.tamanho && <span className="ml-1 text-slate-400">{l.tamanho}</span>}
-                      </td>
-                      <td className={TD}>{l.locatario || '—'}</td>
-                      <td className={TD}>
-                        {fmtData(l.locacao_inicio)} → {l.locacao_fim ? fmtData(l.locacao_fim) : 'em aberto'}
-                      </td>
-                      <td className={TDr}>{brl(l.valor_locacao_mensal)}</td>
-                      <td className={TDr}><span className="font-semibold text-amber-700">{brl(l.receita_mes)}</span></td>
-                    </tr>
-                  ))}
+                  {lancsLocacao.map(l => {
+                    const als = isALS(l)
+                    return (
+                      <tr key={l.id} className="hover:bg-slate-50">
+                        <td className={`${TD} font-mono font-semibold text-slate-700`}>
+                          {l.numero}
+                          {l.tamanho && <span className="ml-1 text-slate-400">{l.tamanho}</span>}
+                        </td>
+                        <td className={TD}>{l.locatario || '—'}</td>
+                        <td className={TD}>
+                          {fmtData(l.locacao_inicio)} → {l.locacao_fim ? fmtData(l.locacao_fim) : 'em aberto'}
+                        </td>
+                        <td className={TDr}>{brl(l.valor_locacao_mensal)}</td>
+                        <td className={TDr}><span className="font-semibold text-amber-700">{brl(l.receita_mes)}</span></td>
+                        <td className={TD}>
+                          {als
+                            ? <span className="rounded px-1.5 py-0.5 text-xs font-semibold bg-green-100 text-green-700">✓ ALS</span>
+                            : <span className="rounded px-1.5 py-0.5 text-xs font-semibold bg-slate-100 text-slate-500">Pendente</span>
+                          }
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50">
-                    <td colSpan={4} className="px-3 py-2 text-xs font-bold text-slate-600">Total receita de locação no mês</td>
+                    <td colSpan={4} className="px-3 py-2 text-xs font-bold text-slate-600">
+                      Total · {locacoesALS.length} ALS (auto-recebido) · {locacoesExternas.length} externo(s)
+                    </td>
                     <td className="px-3 py-2 text-right text-sm font-bold tabular-nums" style={{ color: '#d97706' }}>{brl(totalLocacoes)}</td>
+                    <td className="px-3 py-2 text-xs font-semibold text-green-700">{brl(totalLocALS)} recebido</td>
                   </tr>
                 </tfoot>
               </table>
@@ -386,7 +407,19 @@ export default async function RelatorioMensalPage({
               <span className="font-bold text-slate-800">Total faturado</span>
               <span className="text-lg font-bold tabular-nums" style={{ color: '#0d1b2e' }}>{brl(totalFaturado)}</span>
             </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2 pt-2">
+            {totalPagsExt > 0 && (
+              <div className="flex justify-between border-b border-slate-100 pb-2">
+                <span className="text-slate-500">Pagamentos externos recebidos</span>
+                <span className="font-semibold tabular-nums text-green-700">{brl(totalPagsExt)}</span>
+              </div>
+            )}
+            {totalLocALS > 0 && (
+              <div className="flex justify-between border-b border-slate-100 pb-2">
+                <span className="text-slate-500">Loc. ALS — auto-recebido ({locacoesALS.length} container(s))</span>
+                <span className="font-semibold tabular-nums text-green-700">{brl(totalLocALS)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-b border-slate-200 pb-3 pt-1">
               <span className="font-bold text-green-800">Total efetivamente recebido</span>
               <span className="text-lg font-bold text-green-700 tabular-nums">{brl(totalRecebido)}</span>
             </div>
