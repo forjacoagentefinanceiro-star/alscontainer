@@ -49,7 +49,8 @@ export default async function RelatorioMensalPage({
   const iniUtc = new Date(Date.UTC(ano, m - 1, 1, 3)).toISOString()
   const fimUtc = new Date(Date.UTC(ano, m,     1, 3)).toISOString()
   const iniRec = `${mes}-01`
-  const fimRec = `${mes}-31`
+  const ultimoDia = new Date(ano, m, 0).getDate()  // último dia real do mês
+  const fimRec = `${mes}-${String(ultimoDia).padStart(2, '0')}`
   const mesLabel = new Date(Date.UTC(ano, m - 1, 15))
     .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
