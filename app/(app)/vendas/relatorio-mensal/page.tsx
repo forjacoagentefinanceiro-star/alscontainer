@@ -63,19 +63,31 @@ export default async function RelatorioMensalPage({
   // ── 2. Lançamentos de locação do mês (financeiro) ──
   const { data: lancsRaw } = await supabase
     .from('container_lancamentos')
-    .select('id, container_id, valor, data, descricao, containers(numero, tamanho)')
+    .select('id, container_id, valor, data, descricao')
     .eq('tipo', 'receita')
     .eq('categoria', 'Locação')
     .gte('data', iniRec).lte('data', fimRec)
     .order('data')
-  const lancsLocacao: LancLocacao[] = ((lancsRaw ?? []) as unknown as {
-    id: string; container_id: string; valor: number; data: string; descricao: string | null
-    containers: { numero: string; tamanho: string } | null
-  }[]).map(l => ({
+  const lancsBase = (lancsRaw ?? []) as { id: string; container_id: string; valor: number; data: string; descricao: string | null }[]
+
+  // Busca info dos containers separadamente para evitar falha no join
+  const contIds = [...new Set(lancsBase.map(l => l.container_id))]
+  const contMap: Record<string, { numero: string; tamanho: string }> = {}
+  if (contIds.length > 0) {
+    const { data: contsRaw } = await supabase
+      .from('containers')
+      .select('id, numero, tamanho')
+      .in('id', contIds)
+    for (const c of (contsRaw ?? []) as { id: string; numero: string; tamanho: string }[]) {
+      contMap[c.id] = { numero: c.numero, tamanho: c.tamanho }
+    }
+  }
+
+  const lancsLocacao: LancLocacao[] = lancsBase.map(l => ({
     id: l.id, container_id: l.container_id, valor: l.valor,
     data: l.data, descricao: l.descricao,
-    container_numero: l.containers?.numero ?? '—',
-    container_tamanho: l.containers?.tamanho ?? '',
+    container_numero: contMap[l.container_id]?.numero ?? '—',
+    container_tamanho: contMap[l.container_id]?.tamanho ?? '',
   }))
 
   // ── 3. Pagamentos recebidos no mês ──
