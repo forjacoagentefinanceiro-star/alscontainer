@@ -127,6 +127,11 @@ export default async function RelatorioMensalPage({
           @page { size: A4 portrait; margin: 12mm 15mm 18mm; }
           .pbreak { page-break-before: always; }
           table { font-size: 11pt; }
+          /* Esconde estrutura do app — sidebar, topbar, bottomnav */
+          aside, nav, header { display: none !important; }
+          /* Remove overflow do container principal para imprimir tudo */
+          .flex.h-screen, .flex-col.flex-1 { overflow: visible !important; height: auto !important; }
+          main { overflow: visible !important; padding: 0 !important; }
         }
       `}</style>
 
