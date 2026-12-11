@@ -1781,7 +1781,7 @@ export async function updateEventoHorimetro(eventoId: string, valor: number | nu
   const { gestor } = await usuarioEPapel()
   if (!gestor) return { error: 'Apenas admin/editor podem corrigir horímetros.' }
   const supabase = await createClient()
-  const { data: ev } = await supabase.from('operacao_eventos').select('checklist_id, tipo').eq('id', eventoId).single()
+  const { data: ev } = await supabase.from('operacao_eventos').select('checklist_id, tipo, litros').eq('id', eventoId).single()
   if (!ev?.checklist_id) return { error: 'Evento não encontrado' }
   if (valor != null) {
     const { prev, next } = await vizinhosSequencia(supabase, ev.checklist_id, eventoId)
@@ -1800,7 +1800,11 @@ export async function updateEventoHorimetro(eventoId: string, valor: number | nu
   if (ev.tipo === 'abertura') {
     await recalcGapAbertura(supabase, ev.checklist_id, ck?.equipamento, valor)
   }
-  if (ck?.equipamento) await recalcHorimetro(supabase, ck.equipamento)
+  if (ck?.equipamento) {
+    await recalcHorimetro(supabase, ck.equipamento)
+    // se o evento tem litros (abastecimento), recalcula consumo_lh de toda a máquina com o horímetro corrigido
+    if (ev.litros != null) await recalcConsumoMaquina(supabase, ck.equipamento)
+  }
   revalidatePath('/checklist')
   revalidatePath('/historico')
   revalidatePath('/', 'layout')
