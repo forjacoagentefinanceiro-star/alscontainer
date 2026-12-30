@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef } from 'react'
-import { LayoutDashboard, BarChart3, Package2, Hash, Upload, FileCode2, Users, ClipboardCheck, History, Gauge, FolderPlus, ListChecks, CalendarDays, DollarSign, CloudRain, Map as MapIcon, ClipboardList, Handshake, RadioTower } from 'lucide-react'
+import { LayoutDashboard, BarChart3, Package2, Hash, Upload, FileCode2, Users, ClipboardCheck, History, Gauge, FolderPlus, ListChecks, CalendarDays, DollarSign, CloudRain, Map as MapIcon, ClipboardList, Handshake, RadioTower, Camera } from 'lucide-react'
 import { temModulo } from '@/lib/modulos'
 
 export function BottomNav({ role, modulos, setor }: { role?: string; modulos?: string[] | null; setor?: string | null }) {
@@ -40,6 +40,7 @@ export function BottomNav({ role, modulos, setor }: { role?: string; modulos?: s
           { href: '/dashboard',             label: 'Dashboard',  icon: LayoutDashboard },
           { href: '/inventario',            label: 'Inventário', icon: Package2 },
           { href: '/inventario/financeiro', label: 'Financeiro', icon: DollarSign },
+          { href: '/fotos',                 label: 'Fotos',      icon: Camera },
           { href: '/gerador',               label: 'Gerador',    icon: Hash },
           { href: '/importar',              label: 'Importar',   icon: Upload },
           { href: '/exportar',              label: 'Exportar',   icon: FileCode2 },

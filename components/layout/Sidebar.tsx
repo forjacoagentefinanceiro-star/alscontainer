@@ -31,6 +31,7 @@ import {
   Handshake,
   Megaphone,
   Tag,
+  Camera,
 } from 'lucide-react'
 import { temModulo } from '@/lib/modulos'
 
@@ -41,6 +42,7 @@ const estoqueItems: Item[] = [
   { href: '/dashboard',             label: 'Dashboard',   icon: LayoutDashboard },
   { href: '/inventario',            label: 'Inventário',  icon: Package2        },
   { href: '/inventario/financeiro', label: 'Financeiro',  icon: DollarSign      },
+  { href: '/fotos',                 label: 'Fotos por Unidade', icon: Camera   },
   { href: '/gerador',               label: 'Gerador ISO', icon: Hash            },
   { href: '/importar',              label: 'Importar',    icon: Upload          },
   { href: '/exportar',              label: 'Exportar',    icon: FileCode2       },
