@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { checkDigit } from '@/lib/iso6346'
+import { enviarFoto } from '@/lib/fotos'
 
 export type Foto = { id: string; numero: string; armador: string; path: string; legenda: string; user_id: string | null; user_email: string | null; created_at: string; url: string }
 
@@ -12,17 +13,6 @@ const campo = 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-wh
 
 const limpar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11)
 const valido = (n: string) => /^[A-Z]{3}[UJZ]\d{7}$/.test(n) && checkDigit(n.slice(0, 3), n[3], n.slice(4, 10)) === Number(n[10])
-
-// reduz a foto antes de enviar (máx. 2048 px) — economiza armazenamento e dados do celular
-async function reduzir(arquivo: File): Promise<Blob> {
-  const img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' })
-  const escala = Math.min(1, 2048 / Math.max(img.width, img.height))
-  const tela = document.createElement('canvas')
-  tela.width = Math.round(img.width * escala)
-  tela.height = Math.round(img.height * escala)
-  tela.getContext('2d')!.drawImage(img, 0, 0, tela.width, tela.height)
-  return new Promise((ok, falha) => tela.toBlob(b => (b ? ok(b) : falha(new Error('Imagem inválida'))), 'image/jpeg', 0.85))
-}
 
 export function FotosUnidade({ fotos, busca, erroCarga, userId, isAdmin }: { fotos: Foto[]; busca: string; erroCarga: string | null; userId: string; isAdmin: boolean }) {
   const router = useRouter()
@@ -39,19 +29,11 @@ export function FotosUnidade({ fotos, busca, erroCarga, userId, isAdmin }: { fot
     if (!valido(numero)) return setMsg({ ok: false, txt: 'Número inválido pela ISO 6346. Confira as letras e o dígito.' })
     if (!arquivos.length) return setMsg({ ok: false, txt: 'Escolha ao menos uma foto.' })
     setMsg(null)
-    const supabase = createClient()
     let salvas = 0
     try {
       for (const [i, arquivo] of arquivos.entries()) {
         setEnviando(`Enviando ${i + 1} de ${arquivos.length}…`)
-        const path = `${numero}/${crypto.randomUUID()}.jpg`
-        const envio = await supabase.storage.from('unidade-fotos').upload(path, await reduzir(arquivo), { contentType: 'image/jpeg' })
-        if (envio.error) throw new Error(envio.error.message)
-        const { error } = await supabase.from('unidade_fotos').insert({ numero, armador, path, legenda: legenda.trim() })
-        if (error) {
-          await supabase.storage.from('unidade-fotos').remove([path])
-          throw new Error(error.message)
-        }
+        await enviarFoto(numero, arquivo, armador, legenda.trim())
         salvas++
       }
       setMsg({ ok: true, txt: `${salvas} foto(s) salva(s) em ${numero}.` })

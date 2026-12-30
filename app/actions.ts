@@ -262,10 +262,10 @@ export async function addContainer(payload: Omit<Container, 'id' | 'user_id' | '
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Não autenticado' }
-  const { error } = await supabase.from('containers').insert({ ...payload, user_id: user.id })
+  const { data, error } = await supabase.from('containers').insert({ ...payload, user_id: user.id }).select('id').single()
   if (error) return { error: error.message }
   revalidatePath('/')
-  return { error: null }
+  return { error: null, id: data.id as string }
 }
 
 export async function updateContainer(id: string, payload: Partial<Omit<Container, 'id' | 'user_id' | 'created_at'>>) {

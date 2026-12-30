@@ -1,6 +1,10 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { FotosCampo } from '@/components/FotosCampo'
+import { aceitaFotos, contarFotos, enviarFoto } from '@/lib/fotos'
+import { createClient } from '@/lib/supabase/client'
 import * as XLSX from 'xlsx'
 import type { Container } from '@/app/actions'
 import { addContainer, updateContainer, deleteContainer } from '@/app/actions'
@@ -90,6 +94,9 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
   const [showForm, setShowForm] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState('')
+  const [novasFotos, setNovasFotos] = useState<File[]>([])
+  const [totalFotos, setTotalFotos] = useState<Record<string, number>>({})
+  useEffect(() => { contarFotos().then(setTotalFotos) }, [])
   const [search, setSearch] = useState('')
   const [filterTipo, setFilterTipo] = useState<'todos' | 'nacional' | 'importado'>('todos')
   const [filterSize, setFilterSize] = useState('todos')
@@ -113,6 +120,7 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
   function openAdd() {
     setForm(emptyForm())
     setEditId(null)
+    setNovasFotos([])
     setError('')
     setShowForm(true)
   }
@@ -134,6 +142,7 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
       iso_valido: c.iso_valido,
     })
     setEditId(c.id)
+    setNovasFotos([])
     setError('')
     setShowForm(true)
   }
@@ -162,17 +171,39 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
     setError('')
     startTransition(async () => {
       const payload = buildPayload()
+      if (novasFotos.length && !aceitaFotos(payload.numero)) { setError('Para anexar fotos o número precisa ter o formato ABCU1234567.'); return }
+      let id = editId
       if (editId) {
+        const antigo = containers.find(c => c.id === editId)?.numero
         const res = await updateContainer(editId, payload)
         if (res.error) { setError(res.error); return }
+        if (antigo && antigo !== payload.numero && aceitaFotos(payload.numero)) {
+          await createClient().from('unidade_fotos').update({ numero: payload.numero }).eq('numero', antigo)
+        }
         setContainers(prev => prev.map(c => c.id === editId ? { ...c, ...payload } : c))
       } else {
         const res = await addContainer(payload)
         if (res.error) { setError(res.error); return }
+        id = res.id!
         setContainers(prev => [...prev, {
-          id: crypto.randomUUID(), user_id: '', created_at: new Date().toISOString(), ...payload
+          id: res.id!, user_id: '', created_at: new Date().toISOString(), ...payload
         }])
       }
+      // o container já está salvo: se uma foto falhar, o formulário fica aberto em modo edição
+      let pendentes = novasFotos
+      try {
+        for (const arquivo of novasFotos) {
+          await enviarFoto(payload.numero, arquivo, payload.fornecedor ?? '')
+          pendentes = pendentes.slice(1)
+        }
+      } catch (e) {
+        setEditId(id); setNovasFotos(pendentes)
+        setError(`Container salvo, mas ${pendentes.length} foto(s) não subiram: ${(e as Error).message}. Toque em salvar para tentar de novo.`)
+        contarFotos().then(setTotalFotos)
+        return
+      }
+      if (novasFotos.length) contarFotos().then(setTotalFotos)
+      setNovasFotos([])
       setShowForm(false)
     })
   }
@@ -529,6 +560,11 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
                 />
               </div>
 
+              <FotosCampo
+                numero={editId ? containers.find(c => c.id === editId)?.numero ?? '' : ''}
+                novas={novasFotos} onChange={setNovasFotos}
+              />
+
               {error && (
                 <div className="rounded px-3 py-2 text-xs" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626' }}>
                   {error}
@@ -545,7 +581,7 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
               <button onClick={handleSave} disabled={isPending}
                 className="flex-1 rounded py-2.5 text-sm font-bold text-white disabled:opacity-50 transition-opacity hover:opacity-90"
                 style={{ background: '#1B4F8A' }}>
-                {isPending ? 'Salvando...' : editId ? 'Salvar alterações' : 'Adicionar container'}
+                {isPending ? (novasFotos.length ? 'Enviando fotos...' : 'Salvando...') : editId ? 'Salvar alterações' : 'Adicionar container'}
               </button>
             </div>
           </div>
@@ -577,6 +613,7 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
                   <span style={{ color: c.iso_valido ? '#7DC242' : '#ef4444', fontSize: 13 }}>
                     {c.iso_valido ? '✓' : '✗'}
                   </span>
+                  {totalFotos[c.numero] > 0 && <Link href={`/fotos?q=${c.numero}`} className="text-xs font-semibold" style={{ color: '#1B4F8A' }}>📷 {totalFotos[c.numero]}</Link>}
                 </div>
                 <div className="flex items-center gap-1">
                   {c.nacionalizado && (
@@ -671,6 +708,7 @@ export function InventarioTab({ initialContainers, role = 'viewer', tiposVenda =
                   className="hover:bg-blue-50 transition-colors">
                   <td className="px-4 py-3 font-mono font-semibold text-xs" style={{ color: '#1a2a3a' }}>
                     {c.numero} {c.iso_valido ? <span style={{ color: '#7DC242' }}>✓</span> : <span style={{ color: '#ef4444' }}>✗</span>}
+                    {totalFotos[c.numero] > 0 && <Link href={`/fotos?q=${c.numero}`} className="ml-2 font-sans" style={{ color: '#1B4F8A' }}>📷 {totalFotos[c.numero]}</Link>}
                   </td>
                   <td className="px-4 py-3">
                     <span className="px-2 py-0.5 rounded text-xs font-semibold"
