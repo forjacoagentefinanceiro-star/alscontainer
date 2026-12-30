@@ -3,6 +3,7 @@ import { exigirVendas } from '@/lib/vendas/server'
 import { getEstoque } from '@/lib/vendas/estoque'
 import { ETAPA_LABEL, brl } from '@/lib/vendas/config'
 import { Titulo, Abas } from '@/components/vendas/ui'
+import { FotosVer } from '@/components/vendas/FotosVer'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +16,12 @@ export default async function EstoquePage() {
     : { data: [] as { id: string; nome: string; etapa: string; container_id: string }[] }
   const leadsPor: Record<string, { id: string; nome: string; etapa: string }[]> = {}
   for (const x of (l ?? []) as { id: string; nome: string; etapa: string; container_id: string }[]) (leadsPor[x.container_id] ??= []).push(x)
+
+  const { data: f } = itens.length
+    ? await supabase.from('unidade_fotos').select('numero').in('numero', itens.map(i => i.numero))
+    : { data: [] as { numero: string }[] }
+  const fotosPor: Record<string, number> = {}
+  for (const x of (f ?? []) as { numero: string }[]) fotosPor[x.numero] = (fotosPor[x.numero] ?? 0) + 1
 
   const porAno: Record<string, number> = {}
   for (const i of itens) { const k = i.ano_fabricacao ? String(i.ano_fabricacao) : 'sem ano'; porAno[k] = (porAno[k] ?? 0) + 1 }
@@ -41,7 +48,7 @@ export default async function EstoquePage() {
       <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="text-left text-xs uppercase text-slate-500 border-b border-slate-200">
-            <th className="p-3">Container</th><th className="p-3">Tamanho</th><th className="p-3">Tipo</th><th className="p-3">Ano</th>
+            <th className="p-3">Container</th><th className="p-3">Fotos</th><th className="p-3">Tamanho</th><th className="p-3">Tipo</th><th className="p-3">Ano</th>
             <th className="p-3">Preço (do tipo)</th><th className="p-3">Situação</th>
           </tr></thead>
           <tbody>
@@ -50,6 +57,7 @@ export default async function EstoquePage() {
               return (
                 <tr key={i.id} className="border-b border-slate-100">
                   <td className="p-3 font-mono font-semibold">{i.numero}</td>
+                  <td className="p-3"><FotosVer numero={i.numero} total={fotosPor[i.numero] ?? 0} /></td>
                   <td className="p-3">{i.tamanho}</td>
                   <td className="p-3 font-bold">{i.tipo_venda ?? '—'}</td>
                   <td className="p-3">{i.ano_fabricacao ?? '—'}</td>
@@ -64,7 +72,7 @@ export default async function EstoquePage() {
                 </tr>
               )
             })}
-            {itens.length === 0 && !erro && <tr><td colSpan={6} className="p-6 text-center text-slate-500">Nenhum container marcado para venda ainda.</td></tr>}
+            {itens.length === 0 && !erro && <tr><td colSpan={7} className="p-6 text-center text-slate-500">Nenhum container marcado para venda ainda.</td></tr>}
           </tbody>
         </table>
       </div>
