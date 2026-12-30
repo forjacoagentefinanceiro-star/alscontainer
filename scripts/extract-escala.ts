@@ -183,9 +183,29 @@ async function run(login: string, senha: string, supabase: ReturnType<typeof cre
     const anualDepot = rDepot ? num(rDepot[rDepot.length - 1]) : null; // última coluna = ano corrente
     const anualTerminal = rTerminal ? num(rTerminal[rTerminal.length - 1]) : null;
 
+    // Faturamento mês a mês (ano corrente = última coluna das tabelas anuais)
+    const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const normMes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const linhasMensais = (i: number): { mes: string; valor: number | null }[] => {
+      if (i < 0) return [];
+      for (let j = i; j < Math.min(tabelas.length, i + 3); j++) {
+        const ls = tabelas[j].rows.filter((r) => MESES.includes(normMes(r[0] || "")));
+        if (ls.length) return ls.map((r) => ({ mes: r[0], valor: num(r[r.length - 1]) }));
+      }
+      return [];
+    };
+    const mensalTerminal = linhasMensais(idx(/faturamento anual terminal/));
+    const mensalDepot = linhasMensais(idx(/faturamento anual depot/));
+
+    // widget "terminal e depot mês atual" — pode não carregar (500 no painelcontroller);
+    // fallback: pega o mês corrente das tabelas anuais já extraídas
     const rMes = totalRowApos(idx(/terminal e depot/), 3);
-    const mesTerminal = rMes ? num(rMes[1]) : null;
-    const mesDepot = rMes ? num(rMes[2]) : null;
+    const mesAtual = new Date().toLocaleString("pt-BR", { month: "long", timeZone: "America/Sao_Paulo" }).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const getMesAtual = (arr: { mes: string; valor: number | null }[]) =>
+      arr.find((m) => m.mes.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "") === mesAtual)?.valor ?? null;
+    const mesTerminal = rMes ? num(rMes[1]) : getMesAtual(mensalTerminal);
+    const mesDepot = rMes ? num(rMes[2]) : getMesAtual(mensalDepot);
+    if (!rMes) console.log(`[fallback] mês atual (${mesAtual}): terminal=${mesTerminal}, depot=${mesDepot}`);
 
     // "Serviço de terminal pendente de faturamento": pega o total da coluna Valortotalcobrar
     let aFaturar: number | null = null;
@@ -200,20 +220,6 @@ async function run(login: string, senha: string, supabase: ReturnType<typeof cre
         }
       }
     }
-
-    // Faturamento mês a mês (ano corrente = última coluna das tabelas anuais)
-    const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-    const normMes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-    const linhasMensais = (i: number): { mes: string; valor: number | null }[] => {
-      if (i < 0) return [];
-      for (let j = i; j < Math.min(tabelas.length, i + 3); j++) {
-        const ls = tabelas[j].rows.filter((r) => MESES.includes(normMes(r[0] || "")));
-        if (ls.length) return ls.map((r) => ({ mes: r[0], valor: num(r[r.length - 1]) }));
-      }
-      return [];
-    };
-    const mensalTerminal = linhasMensais(idx(/faturamento anual terminal/));
-    const mensalDepot = linhasMensais(idx(/faturamento anual depot/));
 
     const mk = (code: string, titulo: string, valor: number | null): Row =>
       ({ fonte: "escala", code, titulo, serie: "Total", eixo: "Atual", ano: ANO, valor, data_ref: DATA_REF });
