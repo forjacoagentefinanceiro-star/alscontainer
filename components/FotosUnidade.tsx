@@ -8,7 +8,7 @@ import { checkDigit } from '@/lib/iso6346'
 export type Foto = { id: string; numero: string; armador: string; path: string; legenda: string; user_id: string | null; user_email: string | null; created_at: string; url: string }
 
 const ARMADORES = ['Evergreen', 'Maersk', 'Hapag-Lloyd', 'Log-In', 'ONE', 'Outro']
-const campo = 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white'
+const campo = 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white text-slate-900 placeholder:text-slate-400'
 
 const limpar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11)
 const valido = (n: string) => /^[A-Z]{3}[UJZ]\d{7}$/.test(n) && checkDigit(n.slice(0, 3), n[3], n.slice(4, 10)) === Number(n[10])
@@ -93,7 +93,7 @@ export function FotosUnidade({ fotos, busca, erroCarga, userId, isAdmin }: { fot
           {ARMADORES.map(a => <option key={a}>{a}</option>)}
         </select>
         <input className={campo} placeholder="Observação (opcional)" value={legenda} onChange={e => setLegenda(e.target.value)} />
-        <input key={chave} type="file" accept="image/*" multiple className="text-sm self-center" onChange={e => setArquivos(Array.from(e.target.files ?? []))} />
+        <input key={chave} type="file" accept="image/*" multiple className="text-sm self-center text-slate-700" onChange={e => setArquivos(Array.from(e.target.files ?? []))} />
         <button type="submit" disabled={!!enviando} className="md:col-span-4 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ background: '#1B4F8A' }}>
           {enviando || 'Salvar fotos'}
         </button>
@@ -102,7 +102,7 @@ export function FotosUnidade({ fotos, busca, erroCarga, userId, isAdmin }: { fot
 
       <form action="/fotos" className="flex gap-2">
         <input name="q" defaultValue={busca} placeholder="Buscar pelo número" className={`${campo} font-mono`} />
-        <button className="rounded-xl px-4 text-sm font-semibold border border-slate-300 bg-white">Buscar</button>
+        <button className="rounded-xl px-4 text-sm font-semibold border border-slate-300 bg-white text-slate-700">Buscar</button>
       </form>
 
       {erroCarga && <p className="text-sm text-red-600">Erro ao carregar: {erroCarga}</p>}
